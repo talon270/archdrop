@@ -26,7 +26,7 @@
     },
     sending: (s) => `Sending to ${s.phone}`,
     done: (s) => `Sent to ${s.phone}`,
-    stopped: (s) => (s.expired ? "The code has run out" : s.sent > 0 ? "Not complete" : "Not sent"),
+    stopped: (s) => (s.expired ? "The code has run out" : s.unconfirmed ? "Not confirmed" : s.sent > 0 ? "Not complete" : "Not sent"),
   };
 
   function rows(s) {
@@ -39,7 +39,7 @@
         sending: part > 0 ? `${Math.floor(part * 100)}%` : "waiting",
         done: "sent",
         // This PC handed it over, but the phone never confirmed the transfer.
-        stopped: part === 1 ? "not confirmed" : "not sent",
+        stopped: s.unconfirmed || part === 1 ? "not confirmed" : "not sent",
       };
       return { name: item.name, size: size(item.size), word: words[s.at] ?? "", part, bad: s.at === "stopped" && !s.expired };
     });

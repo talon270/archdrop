@@ -21,7 +21,7 @@ tries (45 s and 30 s), and a signal with new random bytes found one in each late
 | `hdl/outbound.rs` | Files go in the given order, and an empty file gets its end mark | They came from a map without an order, and an empty file never ended |
 | `hdl/outbound.rs` | A file that shrinks, grows or gets a new date during the send ends with `FileChanged` | The phone would keep a broken copy that looks complete |
 | `hdl/outbound.rs` | The sender answers the phone during a long file and sends a sign of life every 8 s | The phone expects one every 10 s |
-| `hdl/outbound.rs` | `Finished` needs two things: the phone's kernel took every byte, and Quick Share on the phone then closed the transfer | "Sent" must be true. Without the close, the end is `Unconfirmed` |
+| `hdl/outbound.rs` | `Finished` needs two things: the phone's kernel took every byte, and Quick Share on the phone then closed the transfer | "Sent" must be true. Without the close, or after an aborted connection, the end is `Unconfirmed` |
 | `hdl/outbound.rs` | `refusal` holds the phone's reason, and the QR signature can go with the offer | androp shows the reason, and the signature is what lets the phone skip its question |
 | `hdl/outbound.rs`, `hdl/inbound.rs` | A sign of life gets an answer, but an answer gets none | Two such sides answered each other without end: a 4.4 GB test fell from 53 MB/s to 3 MB/s after 16 s |
 | `hdl/inbound.rs` | Waits with `peek` before it reads | The same lost bytes as above. The receiver is only the fake phone in the tests |

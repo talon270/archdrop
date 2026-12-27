@@ -984,7 +984,11 @@ impl OutboundRequest {
         }
         // All bytes are there. A close with unread data would reset the connection and could cost
         // the phone what it has not read yet, so let the phone close first.
-        let _ = self.disconnection().await;
+        // An aborted connection is reported once, here. The next read would see it as a normal close,
+        // and a phone that died with bytes unread would count as done.
+        if self.disconnection().await.is_err() {
+            return Err(anyhow!(AppError::Unconfirmed));
+        }
         let start = Instant::now();
         while !self.peer_closed {
             // An acknowledged byte is only in the phone's kernel. The close comes from Quick Share.

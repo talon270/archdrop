@@ -113,7 +113,7 @@ For anything else, open an [issue](https://github.com/talon270/archdrop/issues) 
 
 | Solid | Not |
 |---|---|
-| Nothing Phone 4a: three sends by code, all arrived, while it was hidden | Every other phone. A Samsung Galaxy M13 took one send by code from an earlier test program, not from this window |
+| Nothing Phone 4a: five sends by code, all arrived, while it was hidden | Every other phone. A Samsung Galaxy M13 took one send by code from an earlier test program, not from this window |
 | 4.4 GB in one file, to a stand-in phone on the same PC, with under 60 MB of memory | Speed on real Wi-Fi: measured once, about 6 to 8 MB/s |
 | File names in any script, empty files, many files at once | Other distributions, and desktops other than Hyprland |
 

@@ -56,21 +56,29 @@ async fn fake_phone(owner: Owner) -> SocketAddr {
     addr
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Cut {
-    /// The connection ends.
+    /// Quick Share dies with bytes unread, and the phone's system aborts the connection.
     Closes,
     /// Bytes still leave this PC but never reach Quick Share.
     Freezes,
+    /// The connection stays, and the file changes on this PC.
+    Never(PathBuf, fn(&fs::File)),
 }
 
 /// Carry `limit` bytes to the phone, then cut.
-async fn wifi(phone: SocketAddr, limit: usize, cut: Cut) -> SocketAddr {
+async fn wifi(phone: SocketAddr, mut limit: usize, cut: Cut) -> SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    // Small, so that the sender cannot run far ahead of `limit`.
+    socket2::SockRef::from(&listener).set_recv_buffer_size(64 * 1024).unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
         let (pc, _) = listener.accept().await.unwrap();
-        let (mut from_pc, mut to_pc) = pc.into_split();
+        if matches!(cut, Cut::Closes) {
+            socket2::SockRef::from(&pc).set_linger(Some(Duration::ZERO)).unwrap();
+        }
+        // Not into_split: its halves say a normal goodbye when they go.
+        let (mut from_pc, mut to_pc) = tokio::io::split(pc);
         let (mut from_phone, mut to_phone) = TcpStream::connect(phone).await.unwrap().into_split();
         let back = tokio::spawn(async move { tokio::io::copy(&mut from_phone, &mut to_pc).await });
         let (mut carried, mut buf) = (0, vec![0; 64 * 1024]);
@@ -81,9 +89,16 @@ async fn wifi(phone: SocketAddr, limit: usize, cut: Cut) -> SocketAddr {
                 break;
             }
             if carried == limit {
-                match cut {
+                match &cut {
                     Cut::Closes => break,
                     Cut::Freezes => while let Ok(1..) = from_pc.read(&mut buf).await {},
+                    Cut::Never(file, change) => {
+                        change(&fs::OpenOptions::new().write(true).open(file).unwrap());
+                        limit = usize::MAX;
+                        if to_phone.write_all(&buf[pass..n]).await.is_err() {
+                            break;
+                        }
+                    }
                 }
             }
         }
@@ -152,7 +167,7 @@ async fn a_cut_is_never_called_sent() {
     fs::write(&file, some_bytes(len)).unwrap();
     // The whole conversation is a little longer than the file. Cut in the middle and near the end.
     for (limit, cut) in [(len / 2, Cut::Closes), (len, Cut::Closes), (len, Cut::Freezes)] {
-        let addr = wifi(fake_phone(Owner::Accepts).await, limit, cut).await;
+        let addr = wifi(fake_phone(Owner::Accepts).await, limit, cut.clone()).await;
         let end = transfer(addr, "fake", Payload::Files(vec![file.clone()]), &Code::new(), &quiet()).await;
         match (&end, cut) {
             (Err(Failure::Dropped { percent, .. }), Cut::Closes) => assert!(*percent < 100),
@@ -162,28 +177,16 @@ async fn a_cut_is_never_called_sent() {
     }
 }
 
+/// The Wi-Fi makes the change at a fixed byte. A change after some progress message came too late on a fast PC.
 #[tokio::test]
 async fn a_file_that_changes_is_not_called_sent() {
-    for (name, shrinks) in [("shrinks.bin", true), ("same size.bin", false)] {
+    let shrink: fn(&fs::File) = |f| f.set_len(1000).unwrap();
+    let edit: fn(&fs::File) = |f| std::os::unix::fs::FileExt::write_all_at(f, b"new", 0).unwrap();
+    for (name, change) in [("shrinks.bin", shrink), ("same size.bin", edit)] {
         let file = dir("changes").join(name);
         fs::write(&file, some_bytes(24_000_000)).unwrap();
-        let addr = fake_phone(Owner::Accepts).await;
-        let (tx, mut rx) = mpsc::unbounded_channel();
-        let path = file.clone();
-        tokio::spawn(async move {
-            while let Some(u) = rx.recv().await {
-                if matches!(u, Update::Progress { sent: 1.., .. }) {
-                    let f = fs::OpenOptions::new().write(true).open(&path).unwrap();
-                    if shrinks {
-                        f.set_len(1000).unwrap();
-                    } else {
-                        std::os::unix::fs::FileExt::write_all_at(&f, b"new", 0).unwrap();
-                    }
-                    break;
-                }
-            }
-        });
-        let end = timeout(Duration::from_secs(50), transfer(addr, "fake", Payload::Files(vec![file]), &Code::new(), &tx)).await;
+        let addr = wifi(fake_phone(Owner::Accepts).await, 1_000_000, Cut::Never(file.clone(), change)).await;
+        let end = timeout(Duration::from_secs(50), transfer(addr, "fake", Payload::Files(vec![file]), &Code::new(), &quiet())).await;
         assert_eq!(end.expect("it must end"), Err(Failure::Changed(name.into())));
     }
 }

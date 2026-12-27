@@ -70,7 +70,9 @@ A send succeeds only if all three are true:
 
 1. The phone accepted the offer.
 2. The phone's system acknowledged every byte. Handing the bytes to this PC's network stack is not enough.
-3. Quick Share on the phone then closed the transfer. If it does not within 10 s, the result is "not confirmed".
+3. Quick Share on the phone then closed the connection in the normal way. If it does not within 10 s, or if the connection is aborted, the result is "not confirmed".
+
+**The phone sends no message that says "saved".** A Nothing Phone 4a only closes the connection, within half a second. A phone's system aborts a connection if the app dies with bytes unread, so a normal close shows that Quick Share read everything. If the app read everything and then failed to save it, no sender can know.
 
 The tests cut the connection in the middle and at the end, and freeze it. None of them may end in "sent". A file that changes during the send fails too.
 

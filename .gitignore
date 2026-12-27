@@ -4,5 +4,5 @@ packaging/src/
 packaging/pkg/
 *.pkg.tar.zst
 
-# The design record: it is about one PC and the phones around it. docs/HOW-IT-WORKS.md has what others need.
-PLAN-androp.md
+# The design records: they are about one PC and the phones around it. docs/HOW-IT-WORKS.md has what others need.
+PLAN-*.md

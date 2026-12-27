@@ -35,7 +35,7 @@ enum Stage {
     Sending { phone: String, pin: String, sent: u64, total: u64 },
     Done { phone: String },
     /// `sent` counts the bytes that left this PC. The phone did not confirm them.
-    Stopped { why: String, sent: u64, bluetooth: bool, expired: bool },
+    Stopped { why: String, sent: u64, bluetooth: bool, expired: bool, unconfirmed: bool },
 }
 
 #[derive(Clone, Default, Serialize)]
@@ -140,6 +140,7 @@ fn end(app: &AppHandle, round: u64, result: Result<String, Failure>) {
             sent,
             bluetooth: why == Failure::BluetoothOff,
             expired: why == Failure::NotScanned,
+            unconfirmed: matches!(why, Failure::Unconfirmed(_)),
         },
     };
     show(app, &state);
