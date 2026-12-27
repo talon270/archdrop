@@ -3,7 +3,6 @@
 #[macro_use]
 extern crate log;
 
-use std::path::PathBuf;
 use std::sync::RwLock;
 
 use once_cell::sync::Lazy;
@@ -31,9 +30,6 @@ pub mod securegcm {
 pub mod location_nearby_connections {
     include!(concat!(env!("OUT_DIR"), "/location.nearby.connections.rs"));
 }
-
-/// Where the receiving half puts files. androp uses that half only as the fake phone in its tests.
-pub static CUSTOM_DOWNLOAD: Lazy<RwLock<Option<PathBuf>>> = Lazy::new(|| RwLock::new(None));
 
 /// The name the phone shows for this PC.
 static DEVICE_NAME: Lazy<RwLock<String>> = Lazy::new(|| {

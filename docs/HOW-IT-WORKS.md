@@ -17,7 +17,7 @@ PC                                                     Phone
 9  waits until the phone closes the transfer       ←   closes it: only now the window says "sent"
 ```
 
-**The phone is the server.** The PC connects out to it. A firewall on the PC therefore needs only mDNS (UDP port 5353) to be open.
+**The phone is the server.** The PC connects out to it. A firewall on the PC therefore needs only mDNS (UDP port 5353) to be open for sending.
 
 ## The Bluetooth signal
 
@@ -76,19 +76,48 @@ A send succeeds only if all three are true:
 
 The tests cut the connection in the middle and at the end, and freeze it. None of them may end in "sent". A file that changes during the send fails too.
 
+## Receiving
+
+Here the PC is the server, on TCP port 9300, and nothing goes over Bluetooth:
+
+```
+PC                                                     Phone
+1  opens the port, announces itself with mDNS     →   lists the PC in Quick Share
+2                                                 ←   connects
+3  key exchange (UKEY2), then everything is encrypted ↔
+4  shows the question and the PIN                 ←   offers names and sizes, or "a link"
+5  you click Accept                               →
+6  writes to NAME.part                            ←   sends the files
+7  checks the size, gives the file its real name
+```
+
+The announcement has the same form as the phone's: `Sign` in `src-tauri/src/receive.rs` takes it away when the window has something else to do. It says goodbye, or phones would list the PC for minutes. It names only IPv4 addresses, because the port listens on those.
+
+What a Nothing Phone 4a does, measured in December 2026:
+
+- It connects 2 to 9 s after it starts to look.
+- It sends a `Response: Accept` for its own owner, **sometimes before its offer**. A receiver that takes this for a bad offer fails at random: 2 of the first 3 tries did.
+- It sends frames of type 7, which the protocol files do not know. They can be skipped.
+- It sends a sign of life about every 8 s. After 62 s without an answer it cancels.
+- A shared link has the type `Url`, and the text is the bare address.
+
+**The sender cannot be trusted with anything.** It chooses the names, the sizes and the order of its messages, and it does not have to wait for the answer. So `safe_name` makes a name out of any path, `must_be_accepted` stands before each payload, `reserve` never opens an existing file, and `keep` compares the bytes with the offer. `rqs_lib/src/hdl/hostile_tests.rs` attacks each of them.
+
 ## Security limits
 
 - **Whoever scans first gets the files.** A photo of the screen is enough while the code is valid: 2 minutes, one window.
 - **A device on the same Wi-Fi can copy a proof.** The phone announces it in the open, so a hostile device can repeat it and race the phone. The protocol has this gap, not only this program. The window's title shows the name that the receiver gave, and that name can be false too.
+- **Any device on the same Wi-Fi can ask to send,** under any name, while the PC is visible. The PIN is the only check. It comes from the key exchange, so a device in between would make the two PINs differ.
 - **The transfer itself is encrypted** (AES-256-CBC with HMAC-SHA256, keys from the UKEY2 exchange).
 
 ## The code base
 
 | Path | Job |
 |---|---|
-| `src-tauri/src/phone.rs` | Signal, code, finding the phone, one transfer. The only file that touches `rqs_lib` |
+| `src-tauri/src/phone.rs` | Signal, code, finding the phone, one transfer to it |
+| `src-tauri/src/receive.rs` | Announcing this PC, one transfer from a phone. With `phone.rs`, the only file that touches `rqs_lib` |
 | `src-tauri/src/items.rs` | Files or the clipboard into a list to send |
-| `src-tauri/src/main.rs` | Commands and the state of the window. `begin` is the one place that starts a send |
+| `src-tauri/src/main.rs` | Commands and the state of the window. `begin` is the one place that starts a send, `wait` the one place that makes this PC visible |
 | `ui/` | Draws the state that `main.rs` sends, and nothing else. Plain HTML, CSS and JavaScript |
 | `rqs_lib/` | The encrypted transfer, from rquickshare. `ANDROP.md` lists each change and why |
 | `packaging/`, `.github/workflows/release.yml` | The Arch package, and the build that publishes it |
@@ -97,12 +126,12 @@ The tests cut the connection in the middle and at the end, and freeze it. None o
 
 ```sh
 cd src-tauri
-cargo test --release                          # 9 tests, a few seconds after the build
-cargo test --release -- --include-ignored     # adds a 4.4 GB transfer: about a minute, 5 GB of disk
-cd ../rqs_lib && cargo test --release         # 3 tests of the encryption and the announcement
+cargo test --release                          # 26 tests, about 10 seconds after the build
+cargo test --release -- --include-ignored     # adds a 4.4 GB transfer (5 GB of disk) and a PC that phones can see for 3 s
+cd ../rqs_lib && cargo test --release         # 17 tests: the encryption, the announcement, and attacks on the receiver
 ```
 
-Use `--release`: the encryption is about 20 times slower without it. The library's own receiver plays the phone, so no phone and no Bluetooth is needed. This also means that the tests cannot show if Google changed something: only a real phone can.
+Use `--release`: the encryption is about 20 times slower without it. Each half of the program plays the phone for the other half, so no phone and no Bluetooth is needed. This also means that the tests cannot show if Google changed something: only a real phone can.
 
 ## Publish a version
 

@@ -6,7 +6,7 @@
 <body>
   <main id="app" data-at="empty">
     <header>
-      <h1 id="title" role="status">Send to a phone</h1>
+      <h1 id="title" role="status">Send or receive</h1>
       <button id="change" class="small">Change</button>
     </header>
     <p id="problem" class="problem" role="alert" hidden></p>
@@ -19,6 +19,8 @@
         <button id="paste">Paste</button>
       </div>
     </section>
+    <p id="visible">From the phone: tap Share, then Quick Share, then <strong id="pc"></strong>.
+      <span class="dim">Phones can see this PC while this window is open.</span></p>
 
     <section id="scan">
       <img id="qr" alt="QR code. Scan it with the camera of the phone." width="300" height="300">
@@ -26,16 +28,21 @@
         <p class="big">Scan me</p>
         <p>Point the phone's camera at the code and open the link.</p>
         <p class="dim">The first phone that scans it gets everything below.</p>
-        <p class="time"><span id="left"></span><span class="dim">until the code runs out</span></p>
+        <p class="time"><span id="left" class="number"></span><span class="dim">until the code runs out</span></p>
       </div>
     </section>
 
     <section id="note">
+      <p id="pin" class="number"></p>
       <p id="text"></p>
       <div class="row">
+        <button id="accept" class="primary">Accept</button>
+        <button id="decline">Decline</button>
+        <button id="open" class="primary"></button>
+        <button id="copy">Copy</button>
         <button id="bluetooth" class="primary">Turn on Bluetooth</button>
         <button id="again" class="primary">New code</button>
-        <button id="more" class="primary">Send more</button>
+        <button id="more">Send or receive more</button>
         <button id="close">Close</button>
         <button id="cancel">Cancel</button>
       </div>

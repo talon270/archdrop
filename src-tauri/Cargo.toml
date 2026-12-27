@@ -3,7 +3,7 @@ name = "androp"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0"
-description = "Send files, links and text to an Android phone through Quick Share"
+description = "Send files, links and text to an Android phone, and get them from it, through Quick Share"
 
 [build-dependencies]
 tauri-build = "2"

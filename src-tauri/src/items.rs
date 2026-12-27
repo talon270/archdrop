@@ -1,9 +1,10 @@
 //! ITEMS · turn paths or the clipboard into one offer for the phone.
-//! Public: Offer, Item, from_paths, from_clipboard
+//! Public: Offer, Item, from_paths, from_clipboard, link_in
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use serde::Serialize;
+use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 use url::Url;
 
@@ -116,13 +117,22 @@ fn from_text(text: String) -> Result<Offer, String> {
         return Err("The copied text is longer than 512 KB. Save it as a file and send that.".into());
     }
     let one = text.trim();
-    let link = !one.contains(char::is_whitespace)
-        && Url::parse(one).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.has_host());
-    if link {
+    if !one.contains(char::is_whitespace) && web_link(one).is_some() {
         return Ok(offer(Payload::Link(one.into()), "Copied link", one.len()));
     }
     let (name, size) = (format!("Copied text, {} characters", text.chars().count()), text.len());
     Ok(offer(Payload::Text(text), &name, size))
+}
+
+/// The first web link in a text that came from the phone. Apps often put words around it.
+pub fn link_in(text: &str) -> Option<String> {
+    text.split_whitespace().find_map(web_link)
+}
+
+/// Only http and https: this goes to the browser. As the browser writes it, so look-alike letters show.
+fn web_link(word: &str) -> Option<String> {
+    let url = Url::parse(word).ok()?;
+    (matches!(url.scheme(), "http" | "https") && url.has_host()).then(|| url.into())
 }
 
 fn file_uris(list: &str) -> Vec<PathBuf> {
@@ -130,6 +140,17 @@ fn file_uris(list: &str) -> Vec<PathBuf> {
         .filter(|line| !line.starts_with('#'))
         .filter_map(|line| Url::parse(line.trim()).ok()?.to_file_path().ok())
         .collect()
+}
+
+/// Through standard input: other programs can read a command line.
+pub async fn to_clipboard(text: &str) -> Result<(), String> {
+    let failed = |e: std::io::Error| format!("It could not be copied: {e}");
+    let mut copy = Command::new("wl-copy").stdin(Stdio::piped()).spawn().map_err(failed)?;
+    let mut input = copy.stdin.take().expect("it is piped");
+    input.write_all(text.as_bytes()).await.map_err(failed)?;
+    drop(input);
+    let status = copy.wait().await.map_err(failed)?;
+    if status.success() { Ok(()) } else { Err("It could not be copied.".into()) }
 }
 
 async fn paste(args: &[&str]) -> Option<Vec<u8>> {
@@ -165,6 +186,17 @@ mod tests {
         assert!(from_text("x".repeat(LONGEST_TEXT + 1)).is_err());
         let secret = from_text("hunter2".into()).unwrap();
         assert_eq!(secret.items, [Item { name: "Copied text, 7 characters".into(), size: 7 }]);
+    }
+
+    #[test]
+    fn only_a_web_link_is_found_in_a_text() {
+        let found = |s: &str| link_in(s);
+        assert_eq!(found("https://a.in/r/1?x=2").as_deref(), Some("https://a.in/r/1?x=2"));
+        assert_eq!(found("Look at this https://a.in/r/1?x=2 wow").as_deref(), Some("https://a.in/r/1?x=2"));
+        assert_eq!(found("Two:\nhttp://a.in/1\nhttp://a.in/2").as_deref(), Some("http://a.in/1"));
+        for other in ["file:///etc/passwd", "javascript:alert(1)", "http://", "--help", "नमस्ते", ""] {
+            assert_eq!(found(other), None, "{other}");
+        }
     }
 
     #[test]

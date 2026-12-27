@@ -17,7 +17,6 @@ fn dir(name: &str) -> PathBuf {
         let root = PathBuf::from(std::env::var("HOME").unwrap()).join(".cache/androp-build/test-files");
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("phone")).unwrap();
-        *rqs_lib::CUSTOM_DOWNLOAD.write().unwrap() = Some(root.join("phone"));
         root
     });
     let dir = root.join(name);
@@ -33,19 +32,18 @@ enum Owner {
 }
 
 async fn fake_phone(owner: Owner) -> SocketAddr {
-    dir("phone");
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
         let (socket, _) = listener.accept().await.unwrap();
         let (tx, mut rx) = tokio::sync::broadcast::channel(4096);
-        let mut phone = InboundRequest::new(socket, "fake".into(), tx.clone());
+        let mut phone = InboundRequest::new(socket, "fake".into(), dir("phone"), tx.clone());
         tokio::spawn(async move {
             while let Ok(m) = rx.recv().await {
                 let Message::Client(c) = m.msg else { continue };
                 let action = match (c.state, owner) {
                     (Some(TransferState::WaitingForUserConsent), Owner::Accepts) => TransferAction::ConsentAccept,
-                    (Some(TransferState::WaitingForUserConsent), Owner::Declines) => TransferAction::ConsentDecline,
+                    (Some(TransferState::WaitingForUserConsent), Owner::Declines) => TransferAction::ConsentDecline(Status::Reject),
                     _ => continue,
                 };
                 let _ = tx.send(ChannelMessage { id: "fake".into(), msg: Message::Lib { action } });
@@ -258,4 +256,12 @@ fn only_a_phone_that_read_this_code_is_used() {
     for junk in ["", "not base64!", &record(50, b""), &record(34, b"\xffshort"), &record(50, &[1, 200, 3])] {
         assert_eq!(code.read_by(junk), None, "{junk}");
     }
+}
+
+/// The name goes into the title of the window, and a stranger can choose it.
+#[test]
+fn a_phone_name_fits_the_window() {
+    assert_eq!(shown(" Maverick's\n\u{1b}phone "), "Maverick'sphone");
+    assert_eq!(shown(" \n"), "the phone");
+    assert_eq!(shown(&"न".repeat(200)).chars().count(), 40);
 }

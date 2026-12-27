@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=androp
-GenericName=Send to a phone
-Comment=Send files, links and text to an Android phone through Quick Share
+GenericName=Share with a phone
+Comment=Send files, links and text to an Android phone, or get them from it, through Quick Share
 Exec=androp
 Icon=androp
 Categories=Network;FileTransfer;
-Keywords=quick share;nearby share;android;phone;send;qr;
+Keywords=quick share;nearby share;android;phone;send;receive;qr;

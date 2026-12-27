@@ -1,6 +1,6 @@
 # archdrop
 
-Send files, links and copied text from Arch Linux to an Android phone, through the Quick Share that the phone already has. A window shows a QR code, and the phone that scans it gets the files. **The phone needs no app, no account, no pairing and no tap on "Accept".** The files go straight over your Wi-Fi, not over the internet.
+Send files, links and copied text from Arch Linux to an Android phone, and get them from the phone, through the Quick Share that the phone already has. To send, a window shows a QR code, and the phone that scans it gets the files. To receive, you share from the phone to this PC and click Accept. **The phone needs no app, no account and no pairing.** The files go straight over your Wi-Fi, not over the internet.
 
 | 1. Choose, scan | 2. Done |
 |---|---|
@@ -44,7 +44,7 @@ makepkg -si
 
 On another distribution, install Rust, `protoc`, `wl-clipboard`, BlueZ, and the development files of WebKitGTK 4.1, GTK 3 and D-Bus. Then `./install.sh` puts the program in `~/.local/bin`. **Nobody has tried this outside Arch yet.**
 
-## Use it
+## Send to the phone
 
 Open **androp** from your app menu, or run:
 
@@ -59,6 +59,16 @@ Then point the phone's camera at the code and open the link. The phone can stay 
 The code is valid for 2 minutes and for one phone. If the phone asks you to accept anyway, compare the PIN in the window with the one on the phone.
 
 In the window, Ctrl+O chooses files, Ctrl+V pastes and Esc closes it, but not during a send. Folders cannot be sent: zip them first.
+
+## Get something from the phone
+
+1. Open `androp` with nothing to send. While this window is open, phones on your Wi-Fi can see this PC.
+2. On the phone, tap Share, then Quick Share, then the name of this PC. The window shows the name.
+3. Compare the PIN in the window with the one on the phone, and click Accept.
+
+Files go to your Downloads folder. A link gets two buttons, Open link and Copy. Text gets Copy, and the window does not show it. A phone waits about a minute for your answer. It can send up to 500 files at a time.
+
+**If your PC has a firewall, open TCP port 9300,** for example with `sudo ufw allow 9300/tcp`. Packet uses the same port, so only one of the two can receive at a time. Sending needs no open port.
 
 ## Set it up for one-click sending
 
@@ -88,11 +98,13 @@ If you used `install.sh`, write the full path (`/home/you/.local/bin/androp`) in
 
 | What you see | What to do |
 |---|---|
-| "Nobody scanned the code", but you did | Check that both are on the same Wi-Fi. Guest, hotel and campus networks often stop devices from seeing each other: use a phone hotspot or your own router. Then check that the PC's firewall allows mDNS (UDP port 5353) |
+| "Nobody scanned the code", but you did | Check that both are on the same Wi-Fi. Guest, hotel and campus networks often stop devices from seeing each other: use your own router. A phone hotspot may work too, but that is not tested. Then check that the PC's firewall allows mDNS (UDP port 5353) |
 | The phone opens a web page and nothing more | Quick Share is off or old. Turn it on in the phone's settings, and update Google Play services |
 | "Bluetooth is off on this PC" | Click "Turn on Bluetooth" in the window |
 | "Bluetooth on this PC failed" | Run `systemctl status bluetooth`. Some old adapters cannot send the signal (Bluetooth LE) |
 | "It does not take the connection" | A VPN on the phone or the PC, or a network that separates devices |
+| The phone does not list this PC | Both must be on the same Wi-Fi, and the `androp` window must be open and empty. Then check the firewall: TCP port 9300 and UDP port 5353 |
+| "Packet or another androp window is receiving already" | Close the other one, then open androp again |
 | "Not confirmed" | The phone took every byte but did not say that it finished. Look if the file is there |
 
 For anything else, open an [issue](https://github.com/talon270/archdrop/issues) with the phone's model, its Android version and the text from the window.
@@ -105,7 +117,11 @@ For anything else, open an [issue](https://github.com/talon270/archdrop/issues) 
 
 **A file that changes during the send counts as failed.** The phone would keep a broken copy that looks complete.
 
-**The window never shows copied text.** It says "Copied text, 18 characters", because what you copied can be a password.
+**The window never shows copied text.** It says "Copied text, 18 characters", because what you copied can be a password. Text from the phone gets the same treatment. Only a link is shown, because you should read it before you open it.
+
+**Your PC is not visible all day.** Phones can see it only while the empty window is open. Otherwise every stranger on a campus network could put a question on your screen.
+
+**A half file never looks like a whole one.** A file from the phone is called `trip.mp4.part` until every byte is there. If the transfer stops, the part is removed, and the window says which files are complete. An existing file is never replaced: the new one becomes `trip (1).mp4`.
 
 **Bluetooth sends a signal only while a code is on the screen.** It is never switched on without your click.
 
@@ -115,13 +131,14 @@ For anything else, open an [issue](https://github.com/talon270/archdrop/issues) 
 |---|---|
 | Nothing Phone 4a: five sends by code, all arrived, while it was hidden | Every other phone. A Samsung Galaxy M13 took one send by code from an earlier test program, not from this window |
 | 4.4 GB in one file, to a stand-in phone on the same PC, with under 60 MB of memory | Speed on real Wi-Fi: measured once, about 6 to 8 MB/s |
+| From a Nothing Phone 4a to the PC: links, one photo and six pictures at once, with a test program that uses the same code | This window with a real phone, links from Instagram, and every other phone |
 | File names in any script, empty files, many files at once | Other distributions, and desktops other than Hyprland |
 
 **Google can break it at any update.** Quick Share has no public description, and this rests on what people worked out. If that happens, the window says that the phone answered in a way androp does not know.
 
 **The code is as private as your screen and your Wi-Fi.** Somebody who photographs the screen can take the files before you do. A hostile device on the same Wi-Fi could copy the proof that your phone announces, and race it. [How it works](docs/HOW-IT-WORKS.md) has the details.
 
-**It sends in one direction.** To get files from the phone to the PC, use [Packet](https://github.com/nozwock/packet) or [rquickshare](https://github.com/Martichou/rquickshare).
+**Anybody on your Wi-Fi can ask to send you something** while the empty window is open, under any name. Nothing is kept before you click Accept, and the PIN is the only proof that the question comes from your phone.
 
 ## Privacy
 

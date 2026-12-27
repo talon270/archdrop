@@ -1,4 +1,3 @@
-use std::fs::File;
 use std::os::unix::fs::FileExt;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -17,6 +16,7 @@ use tokio::sync::broadcast::{Receiver, Sender};
 
 use super::{InnerState, TransferState};
 use crate::channel::{self, ChannelMessage, MessageClient, TransferAction, TransferKind};
+use crate::errors::AppError;
 use crate::hdl::TextPayloadInfo;
 use crate::hdl::info::{InternalFileInfo, TransferMetadata, TransferPayload, TransferPayloadKind};
 use crate::location_nearby_connections::payload_transfer_frame::{
@@ -36,8 +36,8 @@ use crate::sharing_nearby::wifi_credentials_metadata::SecurityType;
 use crate::sharing_nearby::{paired_key_result_frame, text_metadata};
 use crate::utils::{
     aes_decrypt, aes_encrypt,
-    DeviceType, RemoteDeviceInfo, encode_point, gen_ecdsa_keypair, gen_random, get_download_dir,
-    hkdf_extract_expand, stream_read_exact, to_four_digit_string, peer_public_key,
+    DeviceType, RemoteDeviceInfo, encode_point, gen_ecdsa_keypair, gen_random,
+    hkdf_extract_expand, reserve, safe_name, stream_read_exact, to_four_digit_string, peer_public_key,
 };
 use crate::{location_nearby_connections, sharing_nearby};
 
@@ -46,16 +46,42 @@ type HmacSha256 = Hmac<Sha256>;
 const SANE_FRAME_LENGTH: i32 = 5 * 1024 * 1024;
 const SANITY_DURATION: Duration = Duration::from_micros(10);
 
+/// One file as the phone offers it. The name is safe to use.
+#[derive(Debug, Clone)]
+pub struct OfferedFile {
+    id: i64,
+    pub name: String,
+    pub size: u64,
+}
+
 #[derive(Debug)]
 pub struct InboundRequest {
     socket: TcpStream,
     pub state: InnerState,
     sender: Sender<ChannelMessage>,
     receiver: Receiver<ChannelMessage>,
+    /// Where the files go.
+    folder: PathBuf,
+    pub offered: Vec<OfferedFile>,
+    /// The files that are complete: their place in the offer, and where they are now.
+    pub saved: Vec<(usize, PathBuf)>,
+}
+
+/// A transfer that stops for any reason leaves no half file behind.
+impl Drop for InboundRequest {
+    fn drop(&mut self) {
+        for info in self.state.transferred_files.values().filter(|i| i.file.is_some()) {
+            let _ = std::fs::remove_file(&info.file_url);
+        }
+    }
+}
+
+fn disk(e: std::io::Error) -> anyhow::Error {
+    anyhow!(AppError::Disk(e.to_string()))
 }
 
 impl InboundRequest {
-    pub fn new(socket: TcpStream, id: String, sender: Sender<ChannelMessage>) -> Self {
+    pub fn new(socket: TcpStream, id: String, folder: PathBuf, sender: Sender<ChannelMessage>) -> Self {
         let receiver = sender.subscribe();
 
         Self {
@@ -70,6 +96,9 @@ impl InboundRequest {
             },
             sender,
             receiver,
+            folder,
+            offered: vec![],
+            saved: vec![],
         }
     }
 
@@ -89,10 +118,11 @@ impl InboundRequest {
                         if let channel::Message::Lib { action } = &channel_msg.msg {
                             debug!("inbound: got: {:?}", channel_msg);
                             match action {
-                                TransferAction::ConsentAccept => {
+                                // A second one would open new, empty files in the middle of a transfer.
+                                TransferAction::ConsentAccept => if self.state.state == TransferState::WaitingForUserConsent {
                                     self.accept_transfer().await?;
                                 },
-                                TransferAction::ConsentDecline => {
+                                TransferAction::ConsentDecline(reason) => {
                                     self.update_state(
                                         |e| {
                                             e.state = TransferState::Rejected;
@@ -100,9 +130,7 @@ impl InboundRequest {
                                         true,
                                     ).await;
 
-                                    self.reject_transfer(Some(
-                                        sharing_nearby::connection_response_frame::Status::Reject
-                                    )).await?;
+                                    self.reject_transfer(Some(*reason)).await?;
                                     return Err(anyhow!(crate::errors::AppError::NotAnError));
                                 },
                                 TransferAction::TransferCancel => {
@@ -532,10 +560,15 @@ impl InboundRequest {
                             ));
                         }
 
-                        self.state
-                            .payload_buffers
-                            .entry(payload_id)
-                            .or_insert_with(|| Vec::with_capacity(header.total_size() as usize));
+                        if self.state.text_payload.as_ref().is_some_and(|t| t.get_i64_value() == payload_id) {
+                            self.must_be_accepted()?;
+                        }
+                        // The size above is only what the sender says. This is what it really sent.
+                        let held: usize = self.state.payload_buffers.values().map(Vec::len).sum();
+                        if held + chunk.body().len() > SANE_FRAME_LENGTH as usize {
+                            return Err(anyhow!("Too many bytes in messages"));
+                        }
+                        self.state.payload_buffers.entry(payload_id).or_default();
 
                         // Get the current length of the buffer, if it exists, without holding a mutable borrow.
                         let buffer_len = self.state.payload_buffers.get(&payload_id).unwrap().len();
@@ -669,7 +702,7 @@ impl InboundRequest {
                         }
                     }
                     payload_header::PayloadType::File => {
-                        info!("Processing PayloadType::File");
+                        self.must_be_accepted()?;
                         let payload_id = header.id();
 
                         let file_internal = self
@@ -703,7 +736,8 @@ impl InboundRequest {
                                 .file
                                 .as_ref()
                                 .unwrap()
-                                .write_all_at(chunk.body(), current_offset as u64)?;
+                                .write_all_at(chunk.body(), current_offset as u64)
+                                .map_err(disk)?;
                             file_internal.bytes_transferred += chunk_size as i64;
 
                             self.update_state(
@@ -715,8 +749,9 @@ impl InboundRequest {
                                 true,
                             )
                             .await;
-                        } else if (chunk.flags() & 1) == 1 {
-                            self.state.transferred_files.remove(&payload_id);
+                        }
+                        if (chunk.flags() & 1) == 1 {
+                            self.keep(payload_id)?;
                             if self.state.transferred_files.is_empty() {
                                 info!("Transfer finished");
                                 self.update_state(
@@ -776,6 +811,13 @@ impl InboundRequest {
             .await;
             self.disconnection().await?;
             return Err(anyhow!(crate::errors::AppError::NotAnError));
+        }
+
+        // The phone also sends news that is not for this step, such as its own owner's "accept". It can come
+        // before the offer, so it must not count as a bad offer.
+        use sharing_nearby::v1_frame::FrameType::{Introduction, PairedKeyEncryption, PairedKeyResult};
+        if !matches!(v1_frame.r#type(), Introduction | PairedKeyEncryption | PairedKeyResult) {
+            return Ok(());
         }
 
         match self.state.state {
@@ -871,67 +913,28 @@ impl InboundRequest {
 
         if !introduction.file_metadata.is_empty() && introduction.text_metadata.is_empty() {
             trace!("process_introduction: handling file_metadata");
-            let mut files_name = Vec::with_capacity(introduction.file_metadata.len());
-            let mut total_bytes: u64 = 0;
+            let mut total_bytes: i64 = 0;
 
             for file in &introduction.file_metadata {
-                info!("File name: {}", file.name());
-
-                let mut dest = get_download_dir();
-                dest.push(file.name());
-
-                info!("Destination: {:?}", dest);
-                if dest.exists() {
-                    let mut counter = 1;
-                    dest.pop();
-
-                    loop {
-                        // How name conflict resolution happens in most software,
-                        // lorem.txt
-                        // lorem (1).txt
-                        // ...
-                        let incremented_file_path = {
-                            let file_path = PathBuf::from(file.name());
-
-                            let incremented_file_stem = format!(
-                                "{} ({counter})",
-                                file_path
-                                    .file_stem()
-                                    .and_then(|it| it.to_str())
-                                    .expect("Must be UTF-8 since Path is derived from String"),
-                            );
-
-                            let incremented_file_path =
-                                file_path.with_file_name(incremented_file_stem);
-
-                            file_path
-                                .extension()
-                                .map(|it| incremented_file_path.with_extension(it))
-                                .unwrap_or_else(|| incremented_file_path)
-                        };
-
-                        dest.push(incremented_file_path);
-                        if !dest.exists() {
-                            break;
-                        }
-                        dest.pop();
-                        counter += 1;
-                    }
-
-                    info!("New destination: {:?}", dest);
-                }
-
+                let (id, size) = (file.payload_id(), file.size());
+                total_bytes = match total_bytes.checked_add(size) {
+                    Some(sum) if size >= 0 => sum,
+                    _ => return Err(anyhow!("A file cannot have {size} bytes")),
+                };
+                let name = safe_name(file.name());
                 let info = InternalFileInfo {
-                    payload_id: file.payload_id(),
-                    file_url: dest,
+                    payload_id: id,
+                    file_url: self.folder.join(&name),
                     bytes_transferred: 0,
-                    total_size: file.size(),
+                    total_size: size,
                     file: None,
                 };
-                total_bytes += info.total_size as u64;
-                self.state.transferred_files.insert(file.payload_id(), info);
-                files_name.push(file.name().to_owned());
+                if self.state.transferred_files.insert(id, info).is_some() {
+                    return Err(anyhow!("Two files have one payload id"));
+                }
+                self.offered.push(OfferedFile { id, name, size: size as u64 });
             }
+            let files_name = self.offered.iter().map(|f| f.name.clone()).collect();
 
             let metadata = TransferMetadata {
                 id: self.state.id.clone(),
@@ -940,7 +943,7 @@ impl InboundRequest {
                 payload_preview: Default::default(),
                 payload: Some(TransferPayload::Files(files_name)),
                 pin_code: self.state.pin_code.clone(),
-                total_bytes,
+                total_bytes: total_bytes as u64,
                 ack_bytes: Default::default(),
             };
 
@@ -1070,15 +1073,38 @@ impl InboundRequest {
         }
     }
 
+    /// A sender does not have to wait for the answer, so each payload is checked against it.
+    fn must_be_accepted(&self) -> Result<(), anyhow::Error> {
+        if self.state.state == TransferState::ReceivingFiles {
+            return Ok(());
+        }
+        Err(anyhow!("The phone sent something before it was accepted"))
+    }
+
+    /// The sender says that this file is complete. Check it, and only then give it its real name.
+    fn keep(&mut self, id: i64) -> Result<(), anyhow::Error> {
+        let Some(row) = self.offered.iter().position(|f| f.id == id) else { return Ok(()) };
+        let info = &self.state.transferred_files[&id];
+        if info.bytes_transferred != info.total_size {
+            return Err(anyhow!(AppError::Incomplete(self.offered[row].name.clone())));
+        }
+        // The empty file holds the name, so nothing can take it before the rename.
+        let (path, _) = reserve(&self.folder, &self.offered[row].name).map_err(disk)?;
+        if let Err(e) = std::fs::rename(&info.file_url, &path) {
+            let _ = std::fs::remove_file(&path);
+            return Err(disk(e));
+        }
+        self.state.transferred_files.remove(&id);
+        self.saved.push((row, path));
+        Ok(())
+    }
+
     async fn accept_transfer(&mut self) -> Result<(), anyhow::Error> {
-        let ids: Vec<i64> = self.state.transferred_files.keys().cloned().collect();
-
-        for id in ids {
-            let mfi = self.state.transferred_files.get_mut(&id).unwrap();
-
-            let file = File::create(&mfi.file_url)?;
-            info!("Created file: {:?}", &file);
-            mfi.file = Some(file);
+        for offered in &self.offered {
+            let Some(info) = self.state.transferred_files.get_mut(&offered.id) else { continue };
+            let (path, file) = reserve(&self.folder, &format!("{}.part", offered.name)).map_err(disk)?;
+            info.file_url = path;
+            info.file = Some(file);
         }
 
         let frame = sharing_nearby::Frame {

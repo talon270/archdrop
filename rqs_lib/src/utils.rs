@@ -1,4 +1,5 @@
-use std::path::PathBuf;
+use std::fs::File;
+use std::path::{Path, PathBuf};
 
 use anyhow::anyhow;
 use base64::Engine;
@@ -13,8 +14,6 @@ use rand::{Rng, RngCore};
 use sha2::Sha256;
 use tokio::io::AsyncReadExt;
 use tokio::net::TcpStream;
-
-use crate::CUSTOM_DOWNLOAD;
 
 #[derive(Debug, Clone, PartialEq)]
 #[allow(dead_code)]
@@ -195,20 +194,50 @@ pub fn gen_random(size: usize) -> Vec<u8> {
     data
 }
 
-pub fn get_download_dir() -> PathBuf {
-    let cdown = CUSTOM_DOWNLOAD.read();
-    match cdown {
-        Ok(mg) => {
-            if mg.is_some() {
-                return mg.as_ref().unwrap().to_path_buf();
-            }
-        }
-        Err(_) => {
-            // TODO
-        }
-    }
+/// Leaves room in the 255 bytes of a Linux file name for " (12)" and ".part".
+const LONGEST_NAME: usize = 240;
 
-    std::env::temp_dir()
+/// The name of a file, from a name that a stranger chose. Never a path, never empty.
+pub fn safe_name(offered: &str) -> String {
+    let last = offered.rsplit('/').next().unwrap_or_default();
+    let name: String = last.chars().filter(|c| !c.is_control()).collect();
+    let name = name.trim();
+    if matches!(name, "" | "." | "..") {
+        return "file".into();
+    }
+    if name.len() <= LONGEST_NAME {
+        return name.into();
+    }
+    let (_, ending) = split_name(name);
+    let ending = if ending.len() > 20 { "" } else { ending };
+    let mut end = LONGEST_NAME - ending.len();
+    while !name.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}{ending}", &name[..end])
+}
+
+/// "a.tar.gz" is "a.tar" and ".gz". ".bashrc" has no ending.
+fn split_name(name: &str) -> (&str, &str) {
+    match name.rfind('.') {
+        Some(dot) if dot > 0 => name.split_at(dot),
+        _ => (name, ""),
+    }
+}
+
+/// Make a new empty file, under this name or the first free one like it: "a (1).pdf". Never opens an
+/// existing file, not even one that appears at the same moment.
+pub fn reserve(folder: &Path, name: &str) -> std::io::Result<(PathBuf, File)> {
+    let (stem, ending) = split_name(name);
+    let mut path = folder.join(name);
+    for n in 1.. {
+        match File::create_new(&path) {
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            made => return made.map(|file| (path, file)),
+        }
+        path = folder.join(format!("{stem} ({n}){ending}"));
+    }
+    unreachable!("there is always a next number")
 }
 
 pub fn create_text_preview(text: &str, max_chars: usize) -> String {

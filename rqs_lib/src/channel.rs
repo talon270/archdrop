@@ -1,9 +1,10 @@
+use crate::sharing_nearby::connection_response_frame::Status;
 use crate::{TransferState, hdl::info::TransferMetadata};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum TransferAction {
     ConsentAccept,
-    ConsentDecline,
+    ConsentDecline(Status),
     TransferCancel,
 }
 

@@ -5,7 +5,7 @@
    · find: watch the announcements until one carries the proof
    · transfer: one encrypted send, and the truth about how it ended
    Public: send, bluetooth_on, Code, Payload, Update, Failure
-   This is the only file that touches rqs_lib.
+   With receive.rs, the only file that touches rqs_lib.
    ───────────────────────────────────────────────────────────────────────────── */
 use std::fmt;
 use std::net::SocketAddr;
@@ -28,7 +28,7 @@ use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 use tokio::time::timeout;
 
-const SERVICE: &str = "_FC9F5ED42C8A._tcp.local.";
+pub const SERVICE: &str = "_FC9F5ED42C8A._tcp.local.";
 const WAKE_UUID: &str = "0000fe2c-0000-1000-8000-00805f9b34fb";
 const WAKE_PREFIX: [u8; 14] = [0xfc, 0x12, 0x8e, 0x01, 0x42, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 /// Phones seem to ignore a signal they have heard before, so it gets new random bytes this often.
@@ -153,6 +153,12 @@ async fn wake(adapter: &bluer::Adapter) -> String {
 
 /* ── the code ─────────────────────────────────────────────────────────────── */
 
+/// The name of a phone, fit for the window. Its owner chose it, and anybody can be the owner.
+pub fn shown(name: &str) -> String {
+    let name: String = name.chars().filter(|c| !c.is_control()).take(40).collect();
+    if name.trim().is_empty() { "the phone".into() } else { name.trim().into() }
+}
+
 /// Guard 1. The code on the screen, made new for each window: nothing else asks who gets the files,
 /// so a phone that read an older code must get nothing.
 /// The limit is the protocol's: another device on this Wi-Fi could copy a phone's proof and race it.
@@ -214,8 +220,7 @@ impl Code {
                 }
                 _ => continue,
             };
-            let name = String::from_utf8_lossy(&name).replace(char::is_control, "").trim().to_string();
-            return Some(if name.is_empty() { "the phone".into() } else { name });
+            return Some(shown(&String::from_utf8_lossy(&name)));
         }
         None
     }
@@ -270,7 +275,7 @@ enum Stage {
 }
 
 /// Guard 2. Success means that the phone accepted and acknowledged every byte.
-async fn transfer(
+pub async fn transfer(
     addr: SocketAddr,
     phone: &str,
     payload: Payload,

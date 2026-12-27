@@ -1,6 +1,6 @@
 /* ANDROP · the look of life/Docket: red on cream, or on near-black. Follows the desktop's theme.
    · Tokens are Docket's own (life/Docket/css/theme.css). Sign-red means "act here" or "it failed".
-   · #app[data-at] picks what is visible: empty, code, sending, done, stopped. */
+   · #app[data-at] picks what is visible: empty, code, sending, done, asking, receiving, arrived, stopped. */
 @font-face {
   font-family: "Archivo Black";
   src: url("fonts/archivo-black-latin-400.woff2") format("woff2");
@@ -69,7 +69,7 @@ h1, .big {
   overflow-wrap: anywhere;
 }
 .dim { color: var(--fg-dim); }
-#left, #text, #list { font-variant-numeric: tabular-nums; }
+.number, #text, #list { font-variant-numeric: tabular-nums; }
 .problem { padding: 10px 14px; border: 2px solid var(--accent); background: var(--bg-panel); text-wrap: pretty; }
 .row { display: flex; flex-wrap: wrap; gap: 16px; }
 
@@ -100,8 +100,10 @@ button.small:active { transform: translateY(1px); }
 section { display: none; }
 [data-at="empty"] #drop,
 [data-at="code"] #scan,
-[data-at="sending"] #note, [data-at="done"] #note, [data-at="stopped"] #note { display: flex; }
-[data-at="empty"] #change, [data-at="sending"] #change, [data-at="done"] #change { visibility: hidden; }
+[data-at="sending"] #note, [data-at="done"] #note, [data-at="stopped"] #note,
+[data-at="asking"] #note, [data-at="receiving"] #note, [data-at="arrived"] #note { display: flex; }
+#change { visibility: hidden; }
+[data-at="code"] #change, [data-at="stopped"]:not(.incoming) #change { visibility: visible; }
 [data-at="empty"] #list { display: none; }
 
 #drop {
@@ -120,7 +122,7 @@ section { display: none; }
 #qr { flex: none; background: #fff; border: 2px solid var(--fg); box-shadow: 6px 6px 0 var(--shadow); image-rendering: pixelated; }
 .side { display: flex; flex-direction: column; gap: 14px; height: 300px; padding-top: 8px; }
 .time { display: flex; flex-direction: column; margin-top: auto; }
-#left { font: 800 72px/1 "JetBrains Mono", monospace; letter-spacing: -0.05em; }
+.number { font: 800 72px/1 "JetBrains Mono", monospace; letter-spacing: -0.05em; }
 
 #note { flex-direction: column; gap: 18px; }
 #text { text-wrap: pretty; overflow-wrap: anywhere; }
