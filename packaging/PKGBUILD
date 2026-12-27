@@ -1,0 +1,33 @@
+# Builds the package from the checkout that this file lies in: cd packaging; makepkg -si
+pkgname=archdrop
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Send files, links and text to an Android phone through Quick Share, with a QR code"
+arch=(x86_64)
+url="https://github.com/talon270/archdrop"
+license=(GPL-3.0-only OFL-1.1)
+depends=(bluez cairo dbus gdk-pixbuf2 glib2 glibc gtk3 libgcc libsoup3 webkit2gtk-4.1 wl-clipboard)
+makedepends=(cargo protobuf)
+# Cargo does its own link-time optimisation (src-tauri/Cargo.toml).
+options=(!lto !debug)
+
+_target() { echo "${CARGO_TARGET_DIR:-$srcdir/target}"; }
+
+build() {
+    cd "$startdir/../src-tauri"
+    cargo build --release --locked --target-dir "$(_target)"
+}
+
+check() {
+    cd "$startdir/../src-tauri"
+    cargo test --release --locked --target-dir "$(_target)"
+}
+
+package() {
+    cd "$startdir/.."
+    install -Dm755 "$(_target)/release/androp" "$pkgdir/usr/bin/androp"
+    install -Dm644 packaging/androp.desktop -t "$pkgdir/usr/share/applications"
+    install -Dm644 src-tauri/icons/icon.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/androp.png"
+    install -Dm644 README.md docs/HOW-IT-WORKS.md -t "$pkgdir/usr/share/doc/$pkgname"
+    install -Dm644 ui/fonts/*.txt -t "$pkgdir/usr/share/licenses/$pkgname"
+}

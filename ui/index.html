@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>androp</title>
+<link rel="stylesheet" href="style.css">
+<body>
+  <main id="app" data-at="empty">
+    <header>
+      <h1 id="title" role="status">Send to a phone</h1>
+      <button id="change" class="small">Change</button>
+    </header>
+    <p id="problem" class="problem" role="alert" hidden></p>
+
+    <section id="drop">
+      <p class="big">Drop files here</p>
+      <p class="dim">or copy something, then press Ctrl+V</p>
+      <div class="row">
+        <button id="choose" class="primary">Choose files</button>
+        <button id="paste">Paste</button>
+      </div>
+    </section>
+
+    <section id="scan">
+      <img id="qr" alt="QR code. Scan it with the camera of the phone." width="300" height="300">
+      <div class="side">
+        <p class="big">Scan me</p>
+        <p>Point the phone's camera at the code and open the link.</p>
+        <p class="dim">The first phone that scans it gets everything below.</p>
+        <p class="time"><span id="left"></span><span class="dim">until the code runs out</span></p>
+      </div>
+    </section>
+
+    <section id="note">
+      <p id="text"></p>
+      <div class="row">
+        <button id="bluetooth" class="primary">Turn on Bluetooth</button>
+        <button id="again" class="primary">New code</button>
+        <button id="more" class="primary">Send more</button>
+        <button id="close">Close</button>
+        <button id="cancel">Cancel</button>
+      </div>
+    </section>
+
+    <ul id="list"></ul>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,147 @@
+/* ANDROP · the look of life/Docket: red on cream, or on near-black. Follows the desktop's theme.
+   · Tokens are Docket's own (life/Docket/css/theme.css). Sign-red means "act here" or "it failed".
+   · #app[data-at] picks what is visible: empty, code, sending, done, stopped. */
+@font-face {
+  font-family: "Archivo Black";
+  src: url("fonts/archivo-black-latin-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/jetbrains-mono-latin-wght.woff2") format("woff2");
+  font-weight: 100 800;
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: #F2F1EC;
+  --bg-panel: #E8E6DF;
+  --fg: #0A0A0A;
+  --fg-dim: #55534C;
+  --hair: rgba(10, 10, 10, 0.22);
+  --accent: #E61919;
+  --accent-fill: #E61919; /* carries white text in both themes: 4.65:1 */
+  --shadow: #0A0A0A;
+  --grid: rgba(10, 10, 10, 0.055);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #090909;
+    --bg-panel: #131313;
+    --fg: #EAEAEA;
+    --fg-dim: #8B8B85;
+    --hair: rgba(234, 234, 234, 0.20);
+    --accent: #FF2A2A;
+    --shadow: rgba(234, 234, 234, 0.9);
+    --grid: rgba(234, 234, 234, 0.045);
+  }
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+
+body {
+  min-height: 100vh;
+  background: var(--bg);
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 48px 48px;
+  color: var(--fg);
+  font: 14px/1.5 "JetBrains Mono", "Noto Sans Devanagari", monospace;
+  user-select: none;
+  cursor: default;
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-height: 100vh;
+  padding: 24px 28px 28px;
+}
+
+header { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; }
+h1, .big {
+  font: 400 26px/1.1 "Archivo Black", "Noto Sans Devanagari", sans-serif;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.dim { color: var(--fg-dim); }
+#left, #text, #list { font-variant-numeric: tabular-nums; }
+.problem { padding: 10px 14px; border: 2px solid var(--accent); background: var(--bg-panel); text-wrap: pretty; }
+.row { display: flex; flex-wrap: wrap; gap: 16px; }
+
+/* Tactile press: the button moves into its own shadow. A transition, so a quick second press
+   continues from where the button is. */
+button {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 2px solid var(--fg);
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 4px 4px 0 var(--shadow);
+  font: 700 13px/1 "JetBrains Mono", monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: transform 90ms ease-out, box-shadow 90ms ease-out;
+}
+button:hover { background: var(--fg); color: var(--bg); }
+button:active { transform: translate(4px, 4px); box-shadow: 0 0 0 var(--shadow); }
+button.primary { background: var(--accent-fill); color: #fff; }
+button.primary:hover { background: var(--fg); color: var(--bg); }
+button.small { position: relative; min-height: 32px; padding: 0 12px; font-size: 12px; box-shadow: none; }
+button.small::after { content: ""; position: absolute; inset: -8px; }
+button.small:active { transform: translateY(1px); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+section { display: none; }
+[data-at="empty"] #drop,
+[data-at="code"] #scan,
+[data-at="sending"] #note, [data-at="done"] #note, [data-at="stopped"] #note { display: flex; }
+[data-at="empty"] #change, [data-at="sending"] #change, [data-at="done"] #change { visibility: hidden; }
+[data-at="empty"] #list { display: none; }
+
+#drop {
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  border: 2px dashed var(--fg);
+  background: var(--bg-panel);
+}
+#drop .row { margin-top: 12px; }
+.dragging main { outline: 6px solid var(--accent); outline-offset: -6px; }
+
+#scan { gap: 28px; align-items: flex-start; }
+#qr { flex: none; background: #fff; border: 2px solid var(--fg); box-shadow: 6px 6px 0 var(--shadow); image-rendering: pixelated; }
+.side { display: flex; flex-direction: column; gap: 14px; height: 300px; padding-top: 8px; }
+.time { display: flex; flex-direction: column; margin-top: auto; }
+#left { font: 800 72px/1 "JetBrains Mono", monospace; letter-spacing: -0.05em; }
+
+#note { flex-direction: column; gap: 18px; }
+#text { text-wrap: pretty; overflow-wrap: anywhere; }
+
+#list { padding: 0; list-style: none; border-top: 2px solid var(--fg); }
+#list li { position: relative; display: flex; gap: 16px; padding: 9px 10px 9px 0; border-bottom: 1px solid var(--hair); }
+#list .name { flex: 1; overflow-wrap: anywhere; }
+#list .size, #list .word { flex: none; text-align: right; color: var(--fg-dim); }
+#list .word { min-width: 118px; color: var(--fg); }
+#list .bad .word { color: var(--accent); }
+#list .bar {
+  position: absolute;
+  inset: auto 0 -1px 0;
+  height: 3px;
+  background: var(--accent-fill);
+  transform: scaleX(var(--done, 0));
+  transform-origin: left;
+  transition: transform 260ms linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+  button:active { transform: none; box-shadow: none; }
+}

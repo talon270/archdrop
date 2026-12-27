@@ -1,0 +1,37 @@
+# A tag such as v0.1.0 builds the Arch package on a clean Arch system, runs the tests and publishes it.
+# Started by hand, it does the same and publishes nothing.
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 60
+    steps:
+      # The packages that PKGBUILD names. makepkg stops if one is missing here.
+      - run: pacman -Syu --noconfirm --needed git github-cli rust protobuf webkit2gtk-4.1 gtk3 wl-clipboard bluez
+      - uses: actions/checkout@v7
+      - name: The tag and the two version numbers agree
+        run: |
+          version=$(sed -n 's/^pkgver=//p' packaging/PKGBUILD)
+          grep -qx "version = \"$version\"" src-tauri/Cargo.toml
+          [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" = "v$version" ]
+      - name: Build, test and package
+        run: |
+          useradd -m builder      # makepkg refuses to run as root
+          chown -R builder .
+          cd packaging && runuser -u builder -- makepkg
+          # One name for every version, so that the download link in the README never changes
+          mv archdrop-*.pkg.tar.zst archdrop-x86_64.pkg.tar.zst
+          pacman -U --noconfirm archdrop-x86_64.pkg.tar.zst
+          androp --help 2>&1 | grep "androp send"
+      - name: Publish
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" packaging/archdrop-x86_64.pkg.tar.zst --repo "$GITHUB_REPOSITORY" --title "archdrop $GITHUB_REF_NAME" --generate-notes
